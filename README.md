@@ -1,101 +1,60 @@
-# Rural vs Urban Consumption in Chhattisgarh — NSSO Survey Analysis
+# Rural vs Urban Consumption in Chhattisgarh
 
-> Analyzes household consumption patterns in Chhattisgarh using the NSSO 68th Round survey, with outlier cleanup, district-level summarization, and a two-sample z-test comparing rural and urban total consumption.
+*Do rural and urban households in one Indian state really eat differently, or does it only look that way?*
 
----
+> A policy analyst has one number for "average household consumption" in a state. It hides two very different kitchens: one in a village, one in a city.
 
-## Problem Statement
+I took the National Sample Survey (NSSO) 68th round, cut it down to Chhattisgarh, cleaned it, and tested whether the rural-urban gap is real.
 
-State governments and policy researchers need to understand how household consumption differs across regions and between rural and urban populations to design food security and welfare interventions. This project takes the National Sample Survey 68th Round microdata, narrows it to Chhattisgarh, cleans the relevant consumption variables, and quantifies the urban-rural consumption gap with a formal hypothesis test.
+![Distribution of household consumption, rural vs urban](docs/assets/rural-vs-urban.png)
 
----
+## Why I built it
 
-## Dataset
+Averages for a whole state are easy to quote and easy to get wrong. Rural and urban families buy different things, in different amounts, from different places.
 
-| Property | Detail |
-|----------|--------|
-| Source | National Sample Survey Office (NSSO), 68th Round consumption expenditure survey, India. |
-| Size | The full NSSO68 file has 384 columns; this project filters to Chhattisgarh (state code 22) and selects ~14 consumption variables. |
-| Key Features | Rice, wheat, moong, milk, chicken, bread, beverages, food total, meals at home, district, sector (rural/urban). |
-| Target Variable | Total household consumption (sum of selected food and beverage quantities). |
+The survey has 384 columns per household. I wanted to know if a plain, honest test on a handful of food items could show a real difference, and how much of it survives careful cleaning.
 
----
+## What I found
 
-## Methodology
+- **The gap is real.** After cleaning, 1,329 rural households average 6.94 on my consumption index against 5.75 for 655 urban ones.
+- **It is statistically solid.** A two-sample z-test with the population spreads set in the R script gives z of about 10. With the spreads taken from the sample itself, z is still about 3.7 (p below 0.001).
+- **It lives in the tail.** Both groups have a median of 3.0. Most households look alike; the difference comes from rural households with larger baskets.
+- **Outliers matter.** Rice and chicken have very heavy right tails. Trimming them (1.5 x IQR) changes the district totals and the test.
 
-The pipeline runs in both R and Python so the same analysis can be reproduced in either environment. The steps are:
+## How it's built
 
-1. **Filter** the NSSO68 dataset to Chhattisgarh records.
-2. **Subset** to the consumption variables that matter for this analysis.
-3. **Impute missing values** in `Meals_At_Home` using the column mean.
-4. **Remove outliers** using the IQR rule (1.5 × IQR fences) on `ricetotal_q` / `ricepds_v` and `chicken_q`, since these had the heaviest right tails.
-5. **Map** numeric district and sector codes to readable names (Raipur, Durg, Bilaspur, etc.; Rural / Urban).
-6. **Aggregate** consumption by district and region to surface the highest- and lowest-consuming areas.
-7. **Test** whether the difference in mean total consumption between rural and urban households is statistically significant using a two-sample z-test.
+R for the main script, with a matching pandas and statsmodels notebook.
 
----
+- Filter to Chhattisgarh (state code 22), keep a small set of food variables.
+- Fill missing meal counts with the column mean, trim outliers with the IQR rule.
+- Label districts and sectors from the NSSO appendix codes, then run the z-test.
 
-## Results
+Choices and trade-offs are in [DECISIONS.md](DECISIONS.md).
 
-The z-test gives strong evidence that mean consumption differs between rural and urban Chhattisgarh — the p-value is effectively zero, so the null of "no difference" is rejected at any standard significance level.
+## Run it yourself
 
-<!-- Metrics source: notebook cell outputs -->
+You need the raw NSSO 68th round file (`NSSO68.csv`), which is not in this repo. The cleaned result the script produces is [chhattisgarh_consumption_subset.csv](chhattisgarh_consumption_subset.csv).
 
-| Metric | Score | What It Means |
-|--------|-------|---------------|
-| Z-statistic (rural vs urban total consumption) | 9.15 | The two group means are about 9 standard errors apart — a very large gap relative to sampling noise. |
-| P-value | < 0.001 (≈ 5.87 × 10⁻²⁰) | The probability of seeing a gap this large by chance, if rural and urban had the same true mean, is essentially zero. |
-| Top 3 consuming districts | Raipur (≈14,910), Durg (≈12,130), Bilaspur (≈8,845) | Consumption is concentrated in the state's largest urban-industrial districts. |
-
----
-
-## Key Findings
-
-- Rural and urban households in Chhattisgarh have a statistically significant gap in total food consumption — the question is no longer "is there a difference" but "how much."
-- Raipur, Durg, and Bilaspur dominate state-level consumption, mirroring their roles as the main population and economic centres.
-- The right-tailed outliers in rice and chicken consumption matter — leaving them in distorts both the district summaries and the z-test, so IQR trimming was essential.
-
----
-
-## Tech Stack
-
-| Tool | Purpose |
-|------|---------|
-| R | Primary analysis language for the `.R` script. |
-| dplyr, tidyr | Filtering, grouping, and reshaping the NSSO subset. |
-| BSDA | Two-sample z-test (`z.test`) with user-specified population standard deviations. |
-| ggplot2 | Visual checks during cleaning. |
-| Python 3.x | Parallel implementation in the `.ipynb`. |
-| pandas, numpy | Data subset, missing-value imputation, group aggregation. |
-| matplotlib | Boxplots used to confirm outlier behaviour before IQR trimming. |
-| statsmodels (`weightstats.ztest`) | Same hypothesis test as the R `BSDA::z.test`. |
-
----
-
-## How to Run
-
-R version:
-
-```bash
-git clone https://github.com/Adarsh1313/SCMA-A1a-Adarsh
-cd SCMA-A1a-Adarsh
+```powershell
 Rscript packages.R
 Rscript consumption_analysis.R
 ```
 
 Python version:
 
-```bash
+```powershell
 pip install -r requirements.txt
 jupyter notebook consumption_analysis.ipynb
 ```
 
-You will need the underlying NSSO68 file to re-run from scratch; the `chhattisgarh_consumption_subset.csv` in this repo is the cleaned subset that the script produces.
+Both read `NSSO68.csv` after a `setwd` / `os.chdir` line at the top: point it at the folder holding your copy. The write-up is in [project_report.pdf](project_report.pdf).
+
+## Where it's going
+
+- Run the same pipeline for any state code.
+- Load district names from the official appendix instead of a hand-typed map.
+- Compare several survey rounds to see if the gap is closing.
 
 ---
 
-## Future Scope
-
-- Add a small CLI wrapper so the same pipeline runs on any state code, not just Chhattisgarh, without code edits.
-- Replace the hard-coded district name mapping with a lookup table loaded from the official NSSO district appendix.
-- Extend the analysis to multi-round NSSO data (66th, 68th, etc.) to track how the rural-urban consumption gap evolves over time.
+Small survey, big question: who is the "average" household, really?
